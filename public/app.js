@@ -360,7 +360,14 @@ async function showElectionResults(electionId,quiet=false){
  try{
   const data=await api('/api/voting/'+encodeURIComponent(electionId)+'/results');
   box.replaceChildren();const heading=document.createElement('h3');heading.textContent=data.election.title+' — Published results';
-  const participation=document.createElement('p');participation.className='muted';participation.textContent='Total participating voters: '+data.totalVoters+' · Automatically refreshed every 15 seconds';
+  const participation=document.createElement('p');participation.className='muted';
+  const integrity=data.integrity;
+  participation.textContent='Participating voters: '+data.totalVoters+
+   (integrity?' · Ballots reconciled: '+integrity.totalBallots+
+    ' · Participation records: '+integrity.participationRecords+
+    ' · Candidate selections: '+integrity.totalSelections+
+    ' · Integrity: '+String(integrity.status||'').toUpperCase():'')+
+   ' · Automatically refreshed every 15 seconds';
   box.append(heading,participation);
   const grouped=new Map();
   data.results.forEach(r=>{if(!grouped.has(r.office_title))grouped.set(r.office_title,[]);if(r.nomination_id)grouped.get(r.office_title).push(r);});
