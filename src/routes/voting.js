@@ -30,6 +30,10 @@ router.get('/open', async (req, res, next) => {
        WHERE e.status='voting_open'
          AND (e.voting_opens_at IS NULL OR e.voting_opens_at<=NOW())
          AND (e.voting_closes_at IS NULL OR e.voting_closes_at>=NOW())
+         AND EXISTS (
+           SELECT 1 FROM election_voter_snapshots vs
+           WHERE vs.election_id=e.id AND vs.voter_user_id=$1
+         )
          AND NOT EXISTS (
            SELECT 1 FROM election_voter_eligibility ev
            WHERE ev.election_id=e.id AND ev.voter_user_id=$1 AND ev.eligible=FALSE

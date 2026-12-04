@@ -456,6 +456,15 @@ test('mock election: registration, nomination, payment, eligibility, secret ball
     });
     assert.equal(openVoting.status,200,'admin should open voting after nominations close');
 
+    const eligibleVotingList = await candidate('/api/voting/open');
+    assert.equal(eligibleVotingList.status,200,'eligible voter should be able to list open elections');
+    assert.ok(eligibleVotingList.body.elections.some(e => e.id===electionId),
+      'only a voter in the frozen snapshot should see this election in the open-voting list');
+    const excludedVotingList = await excluded('/api/voting/open');
+    assert.equal(excludedVotingList.status,200,'excluded student may request the open-election list');
+    assert.ok(!excludedVotingList.body.elections.some(e => e.id===electionId),
+      'a student excluded from the frozen voter roll must not see the election as available to vote');
+
     const lockedEligibility = await admin(`/api/admin/elections/${electionId}/voters/${excludedUser.id}/eligibility`,{
       method:'PUT',body:{eligible:true,reason:'Attempted change after voting started'}
     });
