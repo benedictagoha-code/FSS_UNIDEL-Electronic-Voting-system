@@ -616,6 +616,10 @@ test('mock election: registration, nomination, payment, eligibility, secret ball
     const results = await candidate(`/api/voting/${electionId}/results`);
     assert.equal(results.status,200,'published results should become visible');
     assert.equal(results.body.totalVoters,2,'results should report both the student and eligible student-administrator participation records');
+    assert.equal(results.body.integrity.status,'verified','published results should expose a successful ballot-to-participation reconciliation');
+    assert.equal(results.body.integrity.totalBallots,2,'published reconciliation should count both accepted ballots');
+    assert.equal(results.body.integrity.participationRecords,2,'published reconciliation should match both participation records');
+    assert.equal(results.body.integrity.totalSelections,2,'published reconciliation should report the accepted candidate selections');
     assert.equal(results.body.results[0].votes,2,'published tally should count both accepted selections');
 
     const ballotSchema = await pool.query(
