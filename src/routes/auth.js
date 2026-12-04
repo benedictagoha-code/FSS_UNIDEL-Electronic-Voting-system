@@ -93,6 +93,36 @@ router.post('/register', registerLimiter, async (req, res, next) => {
   }
 });
 
+
+const facultyAdminLoginSchema = z.object({
+  email: z.string().trim().email().max(254).transform(value => value.toLowerCase()),
+  password: z.string().min(1).max(128)
+});
+
+router.post('/admin/login', loginLimiter, async (req, res, next) => {
+  const parsed = facultyAdminLoginSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Enter your institutional email and password.' });
+  try {
+    const result = await pool.query(
+      `SELECT u.id, u.password_hash, u.account_status, p.full_name
+       FROM users u
+       JOIN faculty_admin_profiles p ON p.user_id = u.id
+       JOIN admin_roles ar ON ar.user_id = u.id
+       WHERE LOWER(u.email) = $1 AND u.account_type = 'faculty_admin'`,
+      [parsed.data.email]
+    );
+    const user = result.rows[0];
+    const hashToVerify = user?.password_hash || await dummyPasswordHash;
+    const valid = await argon2.verify(hashToVerify, parsed.data.password);
+    if (!user || !valid || user.account_status !== 'active') {
+      return res.status(401).json({ error: 'Invalid credentials or account unavailable.' });
+    }
+    await new Promise((resolve, reject) => req.session.regenerate(error => error ? reject(error) : resolve()));
+    req.session.userId = user.id;
+    return res.json({ message: 'Administrator sign-in successful.', user: { fullName: user.full_name, accountType: 'faculty_admin' } });
+  } catch (error) { return next(error); }
+});
+
 router.post('/login', loginLimiter, async (req, res, next) => {
   const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Enter a valid matriculation/registration number and password.' });
