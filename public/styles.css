@@ -30,3 +30,12 @@
 .participation-report button{margin-top:8px}
 
 .nomination-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}.nomination-actions .secondary{font-size:11px;padding:8px 10px}@media(max-width:560px){.nomination-row{align-items:flex-start;flex-direction:column}.nomination-actions{justify-content:flex-start}}
+
+
+@media print{
+ body.printing-participation *{visibility:hidden!important}
+ body.printing-participation .print-selected,
+ body.printing-participation .print-selected *{visibility:visible!important}
+ body.printing-participation .print-selected{position:absolute!important;left:0!important;top:0!important;width:100%!important;border:0!important;background:#fff!important;padding:12mm!important;box-shadow:none!important}
+ body.printing-participation .print-selected button{display:none!important}
+}
