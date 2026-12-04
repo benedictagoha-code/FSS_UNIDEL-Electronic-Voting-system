@@ -578,6 +578,8 @@ test('mock election: registration, nomination, payment, eligibility, secret ball
       'early closure must be recorded in the audit trail');
     assert.equal(earlyCloseAudit.rows[0].metadata.reason,'Emergency closure for the integration test.',
       'the reason for early closure must be retained in the audit trail');
+    const unauthorisedPublish = await candidate(`/api/admin/elections/${electionId}/publish-results`,{method:'POST',body:{}});
+    assert.equal(unauthorisedPublish.status,403,'ordinary students must not publish election results');
     const publish = await admin(`/api/admin/elections/${electionId}/publish-results`,{method:'POST',body:{}});
     assert.equal(publish.status,200,'authorised admin should publish results');
 
