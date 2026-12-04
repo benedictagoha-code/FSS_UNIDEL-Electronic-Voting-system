@@ -16,6 +16,7 @@ function showTab(tab) {
   document.querySelectorAll('.tab').forEach(button => button.classList.toggle('active', button.dataset.tab === tab));
   $('#loginForm').hidden = tab !== 'login';
   $('#registerForm').hidden = tab !== 'register';
+  $('#adminLoginForm').hidden = tab !== 'admin';
   $('#resetRequestForm').hidden = tab !== 'reset';
   $('#resetCompleteForm').hidden = true;
 }
@@ -46,6 +47,15 @@ $('#loginForm').addEventListener('submit', async event => {
   event.preventDefault(); const form = event.currentTarget; setBusy(form, true); clearNotice();
   try { await api('/api/auth/login', { method: 'POST', body: JSON.stringify(formData(form)) }); await loadDashboard(); showNotice('You are now signed in.'); }
   catch (error) { showNotice(error.message, 'error'); }
+  finally { setBusy(form, false); }
+});
+
+$('#adminLoginForm').addEventListener('submit', async event => {
+  event.preventDefault(); const form = event.currentTarget; setBusy(form, true); clearNotice();
+  try {
+    await api('/api/auth/admin/login', { method: 'POST', body: JSON.stringify(formData(form)) });
+    await loadDashboard(); showNotice('Faculty administrator sign-in successful.');
+  } catch (error) { showNotice(error.message, 'error'); }
   finally { setBusy(form, false); }
 });
 
@@ -88,10 +98,15 @@ async function loadDashboard() {
   const data = await api('/api/auth/me');
   currentUser = data.user;
   authView.hidden = true; dashboardView.hidden = false;
+  const isFacultyAdmin = currentUser.account_type === 'faculty_admin';
+  $('#accountTypeNotice').hidden = !isFacultyAdmin;
   $('#welcomeName').textContent = `Welcome, ${currentUser.full_name}`;
-  $('#studentNumber').textContent = currentUser.matric_number;
-  $('#studentDepartment').textContent = currentUser.department;
-  $('#studentLevel').textContent = currentUser.level + ' Level';
+  $('#studentNumber').textContent = currentUser.matric_number || 'Not applicable';
+  $('#studentDepartment').textContent = currentUser.department || currentUser.faculty_title || 'Faculty Administration';
+  $('#studentLevel').textContent = isFacultyAdmin ? 'Administrator' : currentUser.level + ' Level';
+  document.querySelector('.dashboard-grid').hidden = isFacultyAdmin;
+  document.querySelector('.nomination-panel').hidden = isFacultyAdmin;
+  document.querySelector('.voting-panel').hidden = isFacultyAdmin;
   try {
     const admin = await api('/api/admin/me');
     $('#adminPanel').hidden = false;
@@ -106,8 +121,10 @@ async function loadDashboard() {
     if (!$('#nominationAdminTools').hidden) await loadEligibilityQueue();
     if (!$('#voterEligibilityTools').hidden) await loadVoterEligibilityElectionOptions();
   } catch { $('#adminPanel').hidden = true; }
-  await loadNominationCentre();
-  await loadVotingCentre();
+  if (!isFacultyAdmin) {
+    await loadNominationCentre();
+    await loadVotingCentre();
+  }
 }
 $('#logoutButton').addEventListener('click', async () => {
   try { await api('/api/auth/logout', { method: 'POST', body: '{}' }); }
