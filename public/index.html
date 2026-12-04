@@ -43,6 +43,7 @@
           <div class="tabs" role="tablist" aria-label="Account options">
             <button class="tab active" type="button" data-tab="login">Sign in</button>
             <button class="tab" type="button" data-tab="register">Register</button>
+            <button class="tab" type="button" data-tab="admin">Faculty administrator</button>
             <button class="tab" type="button" data-tab="reset">Forgot password?</button>
           </div>
 
@@ -55,6 +56,18 @@
               <input name="password" type="password" autocomplete="current-password" required>
             </label>
             <button class="primary" type="submit">Sign in securely</button>
+          </form>
+
+          <form id="adminLoginForm" class="form-view" hidden>
+            <h2>Faculty administrator sign in</h2>
+            <p class="hint">For authorised Faculty officers and administrators only. Use your University of Delta institutional email.</p>
+            <label>Institutional email
+              <input name="email" type="email" required maxlength="254" autocomplete="username" placeholder="name@unidel.edu.ng">
+            </label>
+            <label>Password
+              <input name="password" type="password" required maxlength="128" autocomplete="current-password">
+            </label>
+            <button class="primary" type="submit">Sign in as administrator</button>
           </form>
 
           <form id="registerForm" class="form-view" hidden>
@@ -128,6 +141,7 @@
       </section>
 
       <section id="dashboardView" hidden>
+        <p id="accountTypeNotice" class="hint" hidden>Faculty administrator access</p>
         <div class="dashboard-head">
           <div><p class="eyebrow">STUDENT PORTAL</p><h2 id="welcomeName">Welcome</h2><p class="muted">Your account overview</p></div>
           <button id="logoutButton" class="secondary" type="button">Sign out</button>
