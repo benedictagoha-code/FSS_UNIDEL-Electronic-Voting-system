@@ -23,11 +23,14 @@ const roleSchema = z.object({
 router.get('/administrators', requireAdmin(['super_admin']), async (_req, res, next) => {
   try {
     const result = await pool.query(
-      `SELECT u.id, u.matric_number, p.full_name, ar.role, ar.created_at
+      `SELECT u.id, u.account_type, u.email, u.matric_number,
+              COALESCE(fp.full_name, sp.full_name) AS full_name,
+              fp.title AS faculty_title, ar.role, ar.created_at
        FROM admin_roles ar
        JOIN users u ON u.id = ar.user_id
-       JOIN student_profiles p ON p.user_id = u.id
-       ORDER BY p.full_name, ar.role`
+       LEFT JOIN faculty_admin_profiles fp ON fp.user_id = u.id
+       LEFT JOIN student_profiles sp ON sp.user_id = u.id
+       ORDER BY full_name, ar.role`
     );
     res.json({ administrators: result.rows });
   } catch (error) { next(error); }
@@ -44,14 +47,17 @@ router.post('/administrators/:userId/roles', requireAdmin(['super_admin']), asyn
     const superAdmins = await client.query("SELECT user_id FROM admin_roles WHERE role='super_admin' FOR UPDATE");
     const user = await client.query(
       `SELECT u.id FROM users u
-       JOIN student_profiles p ON p.user_id = u.id
+       LEFT JOIN student_profiles sp ON sp.user_id = u.id
+       LEFT JOIN faculty_admin_profiles fp ON fp.user_id = u.id
        WHERE u.id = $1 AND u.account_status = 'active'
+         AND ((u.account_type='student' AND sp.user_id IS NOT NULL)
+           OR (u.account_type='faculty_admin' AND fp.user_id IS NOT NULL))
        FOR UPDATE OF u`,
       [req.params.userId]
     );
     if (!user.rowCount) {
       await client.query('ROLLBACK');
-      return res.status(404).json({ error: 'Active student account not found.' });
+      return res.status(404).json({ error: 'Active administrator account not found.' });
     }
     const existingRole = await client.query("SELECT role FROM admin_roles WHERE user_id=$1 FOR UPDATE",[req.params.userId]);
     if (existingRole.rowCount && existingRole.rows[0].role==='super_admin' &&
