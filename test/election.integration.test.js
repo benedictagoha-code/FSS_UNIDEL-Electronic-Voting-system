@@ -132,6 +132,26 @@ test('mock election: registration, nomination, payment, eligibility, secret ball
     assert.ok(adminDirectory.body.administrators.some(row=>row.id===facultyId && row.account_type==='faculty_admin'),
       'administrator directory should include faculty accounts');
 
+    const createdFaculty = await admin('/api/admin/administrators/faculty',{
+      method:'POST',
+      body:{
+        fullName:'New Faculty Officer',
+        email:'officer.created@unidel.edu.ng',
+        title:'Faculty Officer',
+        password:'Created-Admin-Password-2026',
+        role:'finance_admin'
+      }
+    });
+    assert.equal(createdFaculty.status,201,'super administrator should create a faculty account and assign its role');
+    const createdFacultyLogin = client();
+    const createdFacultySession = await createdFacultyLogin('/api/auth/admin/login',{
+      method:'POST',
+      body:{email:'officer.created@unidel.edu.ng',password:'Created-Admin-Password-2026'}
+    });
+    assert.equal(createdFacultySession.status,200,'newly created faculty administrator should be able to sign in');
+    const createdFacultyRoles = await createdFacultyLogin('/api/admin/me');
+    assert.deepEqual(createdFacultyRoles.body.roles,['finance_admin']);
+
     const unprofiledAdminCandidate = await pool.query(
       `INSERT INTO users(matric_number,phone_e164,password_hash)
        VALUES('NO-PROFILE-ADMIN-001','+2348010000093',$1) RETURNING id`,
