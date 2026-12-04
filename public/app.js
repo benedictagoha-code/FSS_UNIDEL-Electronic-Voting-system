@@ -480,7 +480,7 @@ async function loadAdminElections(){
       turnoutBox.append(line);
      });
      const printReport=document.createElement('button');printReport.type='button';printReport.className='secondary';printReport.textContent='Print participation report';
-     printReport.addEventListener('click',()=>window.print());turnoutBox.append(printReport);
+     printReport.addEventListener('click',()=>{document.body.classList.add('printing-participation');turnoutBox.classList.add('print-selected');window.print();turnoutBox.classList.remove('print-selected');document.body.classList.remove('printing-participation');});turnoutBox.append(printReport);
     }catch(error){turnoutBox.textContent=error.message;}
    });
    card.append(turnoutButton,turnoutBox);box.append(card);
