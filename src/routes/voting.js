@@ -271,7 +271,7 @@ router.get('/:electionId/results', async (req, res, next) => {
       [req.params.electionId]
     );
     if (!election.rowCount) return res.status(404).json({ error: 'Results have not been published for this election.' });
-    const [totals, participation] = await Promise.all([
+    const [totals, reconciliation] = await Promise.all([
       pool.query(
         `SELECT o.id AS office_id,o.title AS office_title,n.id AS nomination_id,s.full_name,s.department,
           COUNT(bs.id)::int AS votes
@@ -281,18 +281,37 @@ router.get('/:electionId/results', async (req, res, next) => {
          LEFT JOIN users u ON u.id=n.candidate_user_id
          LEFT JOIN student_profiles s ON s.user_id=u.id
          LEFT JOIN ballot_selections bs ON bs.office_id=o.id
-           AND bs.election_id=o.election_id AND bs.candidate_nomination_id=n.id
+           AND bs.election_id=o.id AND bs.candidate_nomination_id=n.id
          WHERE o.election_id=$1
          GROUP BY o.id,o.title,n.id,s.full_name,s.department
          ORDER BY o.title,votes DESC,s.full_name`,
         [req.params.electionId]
       ),
       pool.query(
-        'SELECT COUNT(*)::int AS total_voters FROM voter_participation WHERE election_id=$1',
+        `SELECT
+           (SELECT COUNT(*)::int FROM ballots WHERE election_id=$1) AS total_ballots,
+           (SELECT COUNT(*)::int FROM voter_participation WHERE election_id=$1) AS total_voters,
+           (SELECT COUNT(*)::int FROM ballot_selections WHERE election_id=$1) AS total_selections`,
         [req.params.electionId]
       )
     ]);
-    res.json({ election: election.rows[0], totalVoters: participation.rows[0].total_voters, results: totals.rows });
+    const integrity = reconciliation.rows[0];
+    if (integrity.total_ballots !== integrity.total_voters) {
+      return res.status(503).json({
+        error: 'Published results are temporarily unavailable because ballot and participation totals do not reconcile. Contact the election administrator.'
+      });
+    }
+    res.json({
+      election: election.rows[0],
+      totalVoters: integrity.total_voters,
+      integrity: {
+        status: 'verified',
+        totalBallots: integrity.total_ballots,
+        participationRecords: integrity.total_voters,
+        totalSelections: integrity.total_selections
+      },
+      results: totals.rows
+    });
   } catch (error) { next(error); }
 });
 
