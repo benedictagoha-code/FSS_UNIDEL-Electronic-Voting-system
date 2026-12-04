@@ -138,10 +138,12 @@ router.get('/audit-logs', requireAdmin(['super_admin']), async (req, res, next) 
     const [logs, count] = await Promise.all([
       pool.query(
         `SELECT al.id, al.action, al.entity_type, al.entity_id, al.metadata, al.created_at,
-                p.full_name AS actor_name, u.matric_number AS actor_matric_number
+                COALESCE(fp.full_name, p.full_name) AS actor_name,
+                u.matric_number AS actor_matric_number, u.email AS actor_email
          FROM audit_logs al
          LEFT JOIN users u ON u.id = al.actor_user_id
          LEFT JOIN student_profiles p ON p.user_id = u.id
+         LEFT JOIN faculty_admin_profiles fp ON fp.user_id = u.id
          WHERE ($1::text = '' OR al.action ILIKE '%' || $1 || '%')
            AND ($2::text = '' OR al.entity_type = $2)
          ORDER BY al.created_at DESC, al.id DESC
