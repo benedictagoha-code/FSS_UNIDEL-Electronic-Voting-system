@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import argon2 from 'argon2';
 import { z } from 'zod';
 import { pool } from '../db.js';
 import { requireAdmin } from '../middleware/requireAdmin.js';
@@ -34,6 +35,50 @@ router.get('/administrators', requireAdmin(['super_admin']), async (_req, res, n
     );
     res.json({ administrators: result.rows });
   } catch (error) { next(error); }
+});
+
+const facultyAccountSchema = z.object({
+  fullName: z.string().trim().min(3).max(180),
+  email: z.string().trim().email().max(254).transform(v => v.toLowerCase()).refine(v => /^[^\\s@]+@unidel\\.edu\\.ng$/.test(v), 'Use a University of Delta institutional email.'),
+  title: z.string().trim().min(2).max(120),
+  password: z.string().min(12).max(128),
+  role: z.enum(['super_admin','election_admin','finance_admin','moderator','results_officer'])
+});
+
+router.post('/administrators/faculty', requireAdmin(['super_admin']), async (req, res, next) => {
+  const parsed = facultyAccountSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Check the faculty administrator details.', details: parsed.error.flatten().fieldErrors });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(73192, 1)');
+    const passwordHash = await argon2.hash(parsed.data.password, { type: argon2.argon2id });
+    const created = await client.query(
+      `INSERT INTO users (account_type, email, password_hash)
+       VALUES ('faculty_admin', $1, $2) RETURNING id`,
+      [parsed.data.email, passwordHash]
+    );
+    const userId = created.rows[0].id;
+    await client.query(
+      'INSERT INTO faculty_admin_profiles (user_id, full_name, title) VALUES ($1, $2, $3)',
+      [userId, parsed.data.fullName, parsed.data.title]
+    );
+    await client.query(
+      'INSERT INTO admin_roles (user_id, role, granted_by) VALUES ($1, $2, $3)',
+      [userId, parsed.data.role, req.session.userId]
+    );
+    await client.query(
+      `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+       VALUES ($1, 'admin.faculty_account_created', 'user', $2, $3::jsonb)`,
+      [req.session.userId, userId, JSON.stringify({ role: parsed.data.role, email: parsed.data.email })]
+    );
+    await client.query('COMMIT');
+    res.status(201).json({ message: 'Faculty administrator account created and role assigned.' });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    if (error.code === '23505') return res.status(409).json({ error: 'That institutional email is already registered.' });
+    next(error);
+  } finally { client.release(); }
 });
 
 router.post('/administrators/:userId/roles', requireAdmin(['super_admin']), async (req, res, next) => {
