@@ -13,4 +13,4 @@ EXPOSE 3000
 
 # Run tracked, transactional migrations before every process start.
 # The migration runner skips versions already recorded in schema_migrations.
-CMD ["sh", "-c", "npm run db:migrate && npm start"]
+CMD ["sh", "-c", "npm run db:migrate && npm run admin:bootstrap:auto && npm start"]
