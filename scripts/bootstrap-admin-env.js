@@ -7,7 +7,7 @@ import { pool } from '../src/db.js';
 const diagnosticEmail = String(process.env.ADMIN_DIAGNOSTIC_EMAIL || '').trim().toLowerCase();
 if (diagnosticEmail) {
   try {
-    if (!/^[^\\s@]+@unidel\\.edu\\.ng$/.test(diagnosticEmail)) {
+    if (!/^[^\s@]+@unidel\.edu\.ng$/.test(diagnosticEmail)) {
       throw new Error('ADMIN_DIAGNOSTIC_EMAIL must be a UNIDEL institutional email.');
     }
     const result = await pool.query(
