@@ -158,6 +158,20 @@ async function loadAdministratorDirectory() {
       details.textContent = [admin.account_type === 'faculty_admin' ? 'Faculty account' : 'Student account', admin.email || admin.matric_number, roleNames[admin.role] || admin.role].filter(Boolean).join(' · ');
       info.append(name, details);
       const actions = document.createElement('div'); actions.className = 'user-actions';
+      if (admin.id !== currentUser?.id) {
+        const reset = document.createElement('button'); reset.type = 'button'; reset.textContent = 'Reset password';
+        reset.addEventListener('click', async () => {
+          if (!window.confirm('Generate a new temporary password for ' + (admin.full_name || 'this administrator') + '? Their existing sessions will be signed out.')) return;
+          reset.disabled = true;
+          try {
+            const result = await api('/api/admin/administrators/' + encodeURIComponent(admin.id) + '/password-reset', {method:'POST', body:'{}'});
+            window.alert('TEMPORARY PASSWORD — copy it now and share it securely:\\n\\n' + result.temporaryPassword + '\\n\\nIt will not be shown again.');
+            showNotice('Temporary password generated. The administrator must change it after signing in.');
+          } catch (error) { showNotice(error.message, 'error'); }
+          finally { reset.disabled = false; }
+        });
+        actions.append(reset);
+      }
       const revoke = document.createElement('button'); revoke.type = 'button'; revoke.textContent = 'Revoke role';
       revoke.addEventListener('click', async () => {
         if (!window.confirm('Revoke this administrator role?')) return;
