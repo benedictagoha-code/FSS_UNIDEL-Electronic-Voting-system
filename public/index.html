@@ -43,6 +43,7 @@
           <div class="tabs" role="tablist" aria-label="Account options">
             <button class="tab active" type="button" data-tab="login">Sign in</button>
             <button class="tab" type="button" data-tab="register">Register</button>
+            <button class="tab" type="button" data-tab="admin">Faculty administrator</button>
             <button class="tab" type="button" data-tab="reset">Forgot password?</button>
           </div>
 
@@ -55,6 +56,18 @@
               <input name="password" type="password" autocomplete="current-password" required>
             </label>
             <button class="primary" type="submit">Sign in securely</button>
+          </form>
+
+          <form id="adminLoginForm" class="form-view" hidden>
+            <h2>Faculty administrator sign in</h2>
+            <p class="hint">For authorised Faculty officers and administrators only. Use your University of Delta institutional email.</p>
+            <label>Institutional email
+              <input name="email" type="email" required maxlength="254" autocomplete="username" placeholder="name@unidel.edu.ng">
+            </label>
+            <label>Password
+              <input name="password" type="password" required maxlength="128" autocomplete="current-password">
+            </label>
+            <button class="primary" type="submit">Sign in as administrator</button>
           </form>
 
           <form id="registerForm" class="form-view" hidden>
@@ -128,6 +141,7 @@
       </section>
 
       <section id="dashboardView" hidden>
+        <p id="accountTypeNotice" class="hint" hidden>Faculty administrator access</p>
         <div class="dashboard-head">
           <div><p class="eyebrow">STUDENT PORTAL</p><h2 id="welcomeName">Welcome</h2><p class="muted">Your account overview</p></div>
           <button id="logoutButton" class="secondary" type="button">Sign out</button>
@@ -209,6 +223,19 @@
               <button class="secondary" type="submit">Load voters</button>
             </form>
             <div id="voterEligibilityList" class="user-results"><p class="muted">Select an election to review voter eligibility.</p></div>
+          </section>
+          <section id="administratorManagement" class="admin-tools" hidden>
+            <h4>Administrator role management</h4>
+            <p class="muted">Create faculty administrator accounts or assign roles to existing active student accounts. Role changes are recorded in the audit register.</p>
+            <form id="createFacultyAdminForm" class="admin-form">
+              <div class="two-col"><input name="fullName" required minlength="3" maxlength="180" placeholder="Administrator's full name"><input name="title" required minlength="2" maxlength="120" placeholder="Official title (e.g. HOD, Faculty Officer)"></div>
+              <input name="email" type="email" required placeholder="name@unidel.edu.ng">
+              <div class="two-col"><input name="password" type="password" required minlength="12" maxlength="128" placeholder="Temporary password (at least 12 characters)"><select name="role" required><option value="">Select administrator role</option><option value="election_admin">Election Administrator</option><option value="finance_admin">Finance Administrator</option><option value="moderator">Moderator</option><option value="results_officer">Results Officer</option><option value="super_admin">Super Administrator</option></select></div>
+              <p class="hint">Provide the initial password to the administrator through a secure channel. Do not send passwords through this portal.</p>
+              <button class="secondary" type="submit">Create faculty administrator</button>
+            </form>
+            <h4>Current administrators</h4>
+            <div id="administratorDirectory" class="user-results"><p class="muted">Loading administrator accounts…</p></div>
           </section>
           <h4>Student account management</h4>
           <form id="userSearchForm" class="search-row">

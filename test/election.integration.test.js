@@ -98,6 +98,60 @@ test('mock election: registration, nomination, payment, eligibility, secret ball
     });
     assert.equal(loginAdmin.status,200,'administrator should sign in');
 
+    // Faculty administrators are independent identities and do not need student data.
+    const facultyHash = await argon2.hash('Faculty-Admin-Password-2026',{type:argon2.argon2id});
+    const facultyUser = await pool.query(
+      `INSERT INTO users(account_type,email,password_hash)
+       VALUES('faculty_admin','dean.test@unidel.edu.ng',$1) RETURNING id`,
+      [facultyHash]
+    );
+    const facultyId = facultyUser.rows[0].id;
+    await pool.query(
+      `INSERT INTO faculty_admin_profiles(user_id,full_name,title)
+       VALUES($1,'Test Faculty Administrator','Dean')`,
+      [facultyId]
+    );
+    const facultyRole = await admin(`/api/admin/administrators/${facultyId}/roles`,{
+      method:'POST',body:{role:'moderator'}
+    });
+    assert.equal(facultyRole.status,200,'super administrator should be able to assign a role to a faculty account');
+    const faculty = client();
+    const facultyLogin = await faculty('/api/auth/admin/login',{
+      method:'POST',body:{email:'DEAN.TEST@UNIDEL.EDU.NG',password:'Faculty-Admin-Password-2026'}
+    });
+    assert.equal(facultyLogin.status,200,'faculty administrator should sign in with institutional email');
+    const facultyMe = await faculty('/api/auth/me');
+    assert.equal(facultyMe.status,200,'faculty administrator session should resolve');
+    assert.equal(facultyMe.body.user.account_type,'faculty_admin');
+    assert.equal(facultyMe.body.user.full_name,'Test Faculty Administrator');
+    assert.equal(facultyMe.body.user.matric_number,null,'faculty administrator must not be assigned a student number');
+    const facultyAdminMe = await faculty('/api/admin/me');
+    assert.equal(facultyAdminMe.status,200,'faculty administrator role should authorise restricted tools');
+    assert.deepEqual(facultyAdminMe.body.roles,['moderator']);
+    const adminDirectory = await admin('/api/admin/administrators');
+    assert.ok(adminDirectory.body.administrators.some(row=>row.id===facultyId && row.account_type==='faculty_admin'),
+      'administrator directory should include faculty accounts');
+
+    const createdFaculty = await admin('/api/admin/administrators/faculty',{
+      method:'POST',
+      body:{
+        fullName:'New Faculty Officer',
+        email:'officer.created@unidel.edu.ng',
+        title:'Faculty Officer',
+        password:'Created-Admin-Password-2026',
+        role:'finance_admin'
+      }
+    });
+    assert.equal(createdFaculty.status,201,'super administrator should create a faculty account and assign its role');
+    const createdFacultyLogin = client();
+    const createdFacultySession = await createdFacultyLogin('/api/auth/admin/login',{
+      method:'POST',
+      body:{email:'officer.created@unidel.edu.ng',password:'Created-Admin-Password-2026'}
+    });
+    assert.equal(createdFacultySession.status,200,'newly created faculty administrator should be able to sign in');
+    const createdFacultyRoles = await createdFacultyLogin('/api/admin/me');
+    assert.deepEqual(createdFacultyRoles.body.roles,['finance_admin']);
+
     const unprofiledAdminCandidate = await pool.query(
       `INSERT INTO users(matric_number,phone_e164,password_hash)
        VALUES('NO-PROFILE-ADMIN-001','+2348010000093',$1) RETURNING id`,

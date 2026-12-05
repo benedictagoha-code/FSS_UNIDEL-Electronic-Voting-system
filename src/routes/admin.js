@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import argon2 from 'argon2';
 import { z } from 'zod';
 import { pool } from '../db.js';
 import { requireAdmin } from '../middleware/requireAdmin.js';
@@ -23,14 +24,61 @@ const roleSchema = z.object({
 router.get('/administrators', requireAdmin(['super_admin']), async (_req, res, next) => {
   try {
     const result = await pool.query(
-      `SELECT u.id, u.matric_number, p.full_name, ar.role, ar.created_at
+      `SELECT u.id, u.account_type, u.email, u.matric_number,
+              COALESCE(fp.full_name, sp.full_name) AS full_name,
+              fp.title AS faculty_title, ar.role, ar.created_at
        FROM admin_roles ar
        JOIN users u ON u.id = ar.user_id
-       JOIN student_profiles p ON p.user_id = u.id
-       ORDER BY p.full_name, ar.role`
+       LEFT JOIN faculty_admin_profiles fp ON fp.user_id = u.id
+       LEFT JOIN student_profiles sp ON sp.user_id = u.id
+       ORDER BY full_name, ar.role`
     );
     res.json({ administrators: result.rows });
   } catch (error) { next(error); }
+});
+
+const facultyAccountSchema = z.object({
+  fullName: z.string().trim().min(3).max(180),
+  email: z.string().trim().email().max(254).transform(v => v.toLowerCase()).refine(v => /^[^\s@]+@unidel\.edu\.ng$/.test(v), 'Use a University of Delta institutional email.'),
+  title: z.string().trim().min(2).max(120),
+  password: z.string().min(12).max(128),
+  role: z.enum(['super_admin','election_admin','finance_admin','moderator','results_officer'])
+});
+
+router.post('/administrators/faculty', requireAdmin(['super_admin']), async (req, res, next) => {
+  const parsed = facultyAccountSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Check the faculty administrator details.', details: parsed.error.flatten().fieldErrors });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(73192, 1)');
+    const passwordHash = await argon2.hash(parsed.data.password, { type: argon2.argon2id });
+    const created = await client.query(
+      `INSERT INTO users (account_type, email, password_hash)
+       VALUES ('faculty_admin', $1, $2) RETURNING id`,
+      [parsed.data.email, passwordHash]
+    );
+    const userId = created.rows[0].id;
+    await client.query(
+      'INSERT INTO faculty_admin_profiles (user_id, full_name, title) VALUES ($1, $2, $3)',
+      [userId, parsed.data.fullName, parsed.data.title]
+    );
+    await client.query(
+      'INSERT INTO admin_roles (user_id, role, granted_by) VALUES ($1, $2, $3)',
+      [userId, parsed.data.role, req.session.userId]
+    );
+    await client.query(
+      `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+       VALUES ($1, 'admin.faculty_account_created', 'user', $2, $3::jsonb)`,
+      [req.session.userId, userId, JSON.stringify({ role: parsed.data.role, email: parsed.data.email })]
+    );
+    await client.query('COMMIT');
+    res.status(201).json({ message: 'Faculty administrator account created and role assigned.' });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    if (error.code === '23505') return res.status(409).json({ error: 'That institutional email is already registered.' });
+    next(error);
+  } finally { client.release(); }
 });
 
 router.post('/administrators/:userId/roles', requireAdmin(['super_admin']), async (req, res, next) => {
@@ -44,14 +92,17 @@ router.post('/administrators/:userId/roles', requireAdmin(['super_admin']), asyn
     const superAdmins = await client.query("SELECT user_id FROM admin_roles WHERE role='super_admin' FOR UPDATE");
     const user = await client.query(
       `SELECT u.id FROM users u
-       JOIN student_profiles p ON p.user_id = u.id
+       LEFT JOIN student_profiles sp ON sp.user_id = u.id
+       LEFT JOIN faculty_admin_profiles fp ON fp.user_id = u.id
        WHERE u.id = $1 AND u.account_status = 'active'
+         AND ((u.account_type='student' AND sp.user_id IS NOT NULL)
+           OR (u.account_type='faculty_admin' AND fp.user_id IS NOT NULL))
        FOR UPDATE OF u`,
       [req.params.userId]
     );
     if (!user.rowCount) {
       await client.query('ROLLBACK');
-      return res.status(404).json({ error: 'Active student account not found.' });
+      return res.status(404).json({ error: 'Active administrator account not found.' });
     }
     const existingRole = await client.query("SELECT role FROM admin_roles WHERE user_id=$1 FOR UPDATE",[req.params.userId]);
     if (existingRole.rowCount && existingRole.rows[0].role==='super_admin' &&
@@ -132,10 +183,12 @@ router.get('/audit-logs', requireAdmin(['super_admin']), async (req, res, next) 
     const [logs, count] = await Promise.all([
       pool.query(
         `SELECT al.id, al.action, al.entity_type, al.entity_id, al.metadata, al.created_at,
-                p.full_name AS actor_name, u.matric_number AS actor_matric_number
+                COALESCE(fp.full_name, p.full_name) AS actor_name,
+                u.matric_number AS actor_matric_number, u.email AS actor_email
          FROM audit_logs al
          LEFT JOIN users u ON u.id = al.actor_user_id
          LEFT JOIN student_profiles p ON p.user_id = u.id
+         LEFT JOIN faculty_admin_profiles fp ON fp.user_id = u.id
          WHERE ($1::text = '' OR al.action ILIKE '%' || $1 || '%')
            AND ($2::text = '' OR al.entity_type = $2)
          ORDER BY al.created_at DESC, al.id DESC

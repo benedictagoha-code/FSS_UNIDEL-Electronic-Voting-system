@@ -16,6 +16,7 @@ function showTab(tab) {
   document.querySelectorAll('.tab').forEach(button => button.classList.toggle('active', button.dataset.tab === tab));
   $('#loginForm').hidden = tab !== 'login';
   $('#registerForm').hidden = tab !== 'register';
+  $('#adminLoginForm').hidden = tab !== 'admin';
   $('#resetRequestForm').hidden = tab !== 'reset';
   $('#resetCompleteForm').hidden = true;
 }
@@ -46,6 +47,15 @@ $('#loginForm').addEventListener('submit', async event => {
   event.preventDefault(); const form = event.currentTarget; setBusy(form, true); clearNotice();
   try { await api('/api/auth/login', { method: 'POST', body: JSON.stringify(formData(form)) }); await loadDashboard(); showNotice('You are now signed in.'); }
   catch (error) { showNotice(error.message, 'error'); }
+  finally { setBusy(form, false); }
+});
+
+$('#adminLoginForm').addEventListener('submit', async event => {
+  event.preventDefault(); const form = event.currentTarget; setBusy(form, true); clearNotice();
+  try {
+    await api('/api/auth/admin/login', { method: 'POST', body: JSON.stringify(formData(form)) });
+    await loadDashboard(); showNotice('Faculty administrator sign-in successful.');
+  } catch (error) { showNotice(error.message, 'error'); }
   finally { setBusy(form, false); }
 });
 
@@ -88,10 +98,15 @@ async function loadDashboard() {
   const data = await api('/api/auth/me');
   currentUser = data.user;
   authView.hidden = true; dashboardView.hidden = false;
+  const isFacultyAdmin = currentUser.account_type === 'faculty_admin';
+  $('#accountTypeNotice').hidden = !isFacultyAdmin;
   $('#welcomeName').textContent = `Welcome, ${currentUser.full_name}`;
-  $('#studentNumber').textContent = currentUser.matric_number;
-  $('#studentDepartment').textContent = currentUser.department;
-  $('#studentLevel').textContent = currentUser.level + ' Level';
+  $('#studentNumber').textContent = currentUser.matric_number || 'Not applicable';
+  $('#studentDepartment').textContent = currentUser.department || currentUser.faculty_title || 'Faculty Administration';
+  $('#studentLevel').textContent = isFacultyAdmin ? 'Administrator' : currentUser.level + ' Level';
+  document.querySelector('.dashboard-grid').hidden = isFacultyAdmin;
+  document.querySelector('.nomination-panel').hidden = isFacultyAdmin;
+  document.querySelector('.voting-panel').hidden = isFacultyAdmin;
   try {
     const admin = await api('/api/admin/me');
     $('#adminPanel').hidden = false;
@@ -101,18 +116,60 @@ async function loadDashboard() {
     $('#nominationAdminTools').hidden = !roles.some(r => ['super_admin','election_admin'].includes(r));
     $('#financeAdminTools').hidden = !roles.some(r => ['super_admin','finance_admin'].includes(r));
     $('#voterEligibilityTools').hidden = !roles.some(r => ['super_admin','election_admin'].includes(r));
+    $('#administratorManagement').hidden = !roles.includes('super_admin');
+    if (!$('#administratorManagement').hidden) await loadAdministratorDirectory();
     if (!$('#financeAdminTools').hidden) { await loadPaymentSettings(); await loadPayments(); }
     if (!$('#electionAdminTools').hidden || !$('#resultsAdminTools').hidden) await loadAdminElections();
     if (!$('#nominationAdminTools').hidden) await loadEligibilityQueue();
     if (!$('#voterEligibilityTools').hidden) await loadVoterEligibilityElectionOptions();
   } catch { $('#adminPanel').hidden = true; }
-  await loadNominationCentre();
-  await loadVotingCentre();
+  if (!isFacultyAdmin) {
+    await loadNominationCentre();
+    await loadVotingCentre();
+  }
 }
 $('#logoutButton').addEventListener('click', async () => {
   try { await api('/api/auth/logout', { method: 'POST', body: '{}' }); }
   finally { currentUser = null; dashboardView.hidden = true; authView.hidden = false; showTab('login'); showNotice('You have signed out.'); }
 });
+
+$('#createFacultyAdminForm').addEventListener('submit', async event => {
+  event.preventDefault(); const form = event.currentTarget; setBusy(form, true);
+  try {
+    await api('/api/admin/administrators/faculty', { method: 'POST', body: JSON.stringify(formData(form)) });
+    form.reset(); showNotice('Faculty administrator account created and role assigned.');
+    await loadAdministratorDirectory();
+  } catch (error) { showNotice(error.message, 'error'); }
+  finally { setBusy(form, false); }
+});
+
+async function loadAdministratorDirectory() {
+  const container = $('#administratorDirectory'); if (!container) return;
+  container.textContent = 'Loading administrator accounts…';
+  try {
+    const result = await api('/api/admin/administrators'); container.replaceChildren();
+    if (!result.administrators.length) { container.textContent = 'No administrator roles have been assigned.'; return; }
+    result.administrators.forEach(admin => {
+      const row = document.createElement('div'); row.className = 'user-row';
+      const info = document.createElement('div');
+      const name = document.createElement('strong'); name.textContent = admin.full_name || 'Unnamed administrator';
+      const details = document.createElement('small');
+      const roleNames = {super_admin:'Super Administrator',election_admin:'Election Administrator',finance_admin:'Finance Administrator',moderator:'Moderator',results_officer:'Results Officer'};
+      details.textContent = [admin.account_type === 'faculty_admin' ? 'Faculty account' : 'Student account', admin.email || admin.matric_number, roleNames[admin.role] || admin.role].filter(Boolean).join(' · ');
+      info.append(name, details);
+      const actions = document.createElement('div'); actions.className = 'user-actions';
+      const revoke = document.createElement('button'); revoke.type = 'button'; revoke.textContent = 'Revoke role';
+      revoke.addEventListener('click', async () => {
+        if (!window.confirm('Revoke this administrator role?')) return;
+        try {
+          await api('/api/admin/administrators/' + encodeURIComponent(admin.id) + '/roles', {method:'DELETE'});
+          showNotice('Administrator role revoked.'); await loadAdministratorDirectory();
+        } catch (error) { showNotice(error.message, 'error'); }
+      });
+      actions.append(revoke); row.append(info, actions); container.append(row);
+    });
+  } catch (error) { container.textContent = error.message; }
+}
 
 $('#userSearchForm').addEventListener('submit', async event => {
   event.preventDefault(); const data = formData(event.currentTarget);
@@ -135,8 +192,23 @@ $('#userSearchForm').addEventListener('submit', async event => {
         const button = document.createElement('button'); button.type = 'button'; button.textContent = label;
         button.addEventListener('click', () => moderateUser(user.id, action)); actions.append(button);
       };
-      if (user.account_status === 'active') { addAction('Suspend', 'suspend'); addAction('Deactivate', 'deactivate'); }
-      else addAction('Restore', 'restore');
+      if (user.account_status === 'active') {
+        addAction('Suspend', 'suspend'); addAction('Deactivate', 'deactivate');
+        if (!$('#administratorManagement').hidden) {
+          const roleSelect = document.createElement('select');
+          [['election_admin','Election Admin'],['finance_admin','Finance Admin'],['moderator','Moderator'],['results_officer','Results Officer'],['super_admin','Super Admin']].forEach(([value,label]) => {
+            const option = document.createElement('option'); option.value = value; option.textContent = label; roleSelect.append(option);
+          });
+          const grant = document.createElement('button'); grant.type = 'button'; grant.textContent = 'Grant role';
+          grant.addEventListener('click', async () => {
+            try {
+              await api('/api/admin/administrators/' + encodeURIComponent(user.id) + '/roles', {method:'POST',body:JSON.stringify({role:roleSelect.value})});
+              showNotice('Administrator role assigned to ' + user.full_name + '.'); await loadAdministratorDirectory();
+            } catch (error) { showNotice(error.message, 'error'); }
+          });
+          actions.append(roleSelect, grant);
+        }
+      } else addAction('Restore', 'restore');
       addAction('Mute 24h', 'mute');
       row.append(info, actions); container.append(row);
     });
