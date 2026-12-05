@@ -39,7 +39,7 @@ router.get('/administrators', requireAdmin(['super_admin']), async (_req, res, n
 
 const facultyAccountSchema = z.object({
   fullName: z.string().trim().min(3).max(180),
-  email: z.string().trim().email().max(254).transform(v => v.toLowerCase()).refine(v => /^[^\\s@]+@unidel\\.edu\\.ng$/.test(v), 'Use a University of Delta institutional email.'),
+  email: z.string().trim().email().max(254).transform(v => v.toLowerCase()).refine(v => /^[^\s@]+@unidel\.edu\.ng$/.test(v), 'Use a University of Delta institutional email.'),
   title: z.string().trim().min(2).max(120),
   password: z.string().min(12).max(128),
   role: z.enum(['super_admin','election_admin','finance_admin','moderator','results_officer'])
