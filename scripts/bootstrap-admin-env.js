@@ -30,7 +30,7 @@ try {
       throw new Error('Bootstrap confirmation is missing or invalid.');
     }
     if (fullName.length < 3 || fullName.length > 180 ||
-        !/^[^\\s@]+@unidel\\.edu\\.ng$/.test(email) ||
+        !/^[^\s@]+@unidel\.edu\.ng$/.test(email) ||
         title.length < 2 || title.length > 120 ||
         password.length < 12 || password.length > 128) {
       throw new Error('Bootstrap details are incomplete or invalid. Check the secured ADMIN_BOOTSTRAP_* environment variables.');
