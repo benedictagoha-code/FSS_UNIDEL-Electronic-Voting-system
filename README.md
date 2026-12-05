@@ -136,22 +136,33 @@ When `DATABASE_URL` is not set, Node's test runner skips the database integratio
 ## Administrator foundation
 
 - Admin API routes are protected by server-side role checks.
-- The first `super_admin` is assigned only through a one-time command against an existing registered account. It cannot be self-assigned through a public endpoint.
-- The bootstrap command refuses to run if any admin role already exists.
+- Faculty administrators are independent accounts and sign in with a University of Delta institutional email; they do not need student matriculation numbers, phone numbers or student profiles.
+- The first `super_admin` is created through a one-time, secured bootstrap command. It refuses to run if any administrator role already exists.
+- A Super Administrator can create additional faculty administrator accounts and grant or revoke one administrator role per account. Role changes are audited, and the final Super Administrator cannot be removed or demoted.
+- Available roles: `super_admin`, `election_admin`, `finance_admin`, `moderator` and `results_officer`.
+- Student accounts may also be granted an administrator role where appropriate, but a faculty administrator account never becomes a student voter merely by holding an administrator role.
 - Student search returns masked phone numbers and supports name, matriculation number, department, level and account-status filters.
 - Moderation actions are reasoned and audited: mute, suspend, deactivate and restore.
 - Muting is stored as a time-limited flag; discussion/comment endpoints must enforce it when those features are introduced. Muting does not block sign-in or voting.
 - Suspension and deactivation prevent sign-in. Existing election records are retained.
 
-### First administrator setup (after deploying the database and registering the intended account)
+### First faculty Super Administrator setup
 
-Set the temporary environment variable `ADMIN_BOOTSTRAP_CONFIRM=I_HAVE_SECURED_DATABASE_ACCESS`, then run:
+The bootstrap creates a separate faculty administrator identity; it does not require or create a student account. Run it once from a trusted environment with direct access to the production database. Set these environment variables securely for the one-time command:
+
+- `ADMIN_BOOTSTRAP_NAME`: full name of the designated first administrator.
+- `ADMIN_BOOTSTRAP_EMAIL`: their University of Delta institutional email (`@unidel.edu.ng`).
+- `ADMIN_BOOTSTRAP_TITLE`: institutional title or office.
+- `ADMIN_BOOTSTRAP_PASSWORD`: a strong initial password of 12–128 characters.
+- `ADMIN_BOOTSTRAP_CONFIRM=I_HAVE_SECURED_DATABASE_ACCESS`: explicit one-time confirmation.
+
+Then run:
 
 ```bash
-npm run admin:bootstrap -- MATRIC_OR_REGISTRATION_NUMBER
+npm run admin:bootstrap
 ```
 
-Confirm with `YES` at the prompt. Remove the temporary environment variable after the command completes. This command requires direct access to the trusted server/database environment; never run it from a public browser or commit the confirmation value.
+Type `YES` at the interactive confirmation prompt. Remove all temporary bootstrap variables immediately afterwards. Never put the password in source code, a command-line argument, a public issue, or this README. Deliver the initial password to the administrator through a separate secure channel. The command refuses to run if an administrator role already exists. Do not run it from a public browser or against a database that is not the intended production database.
 
 
 ## Student portal interface
