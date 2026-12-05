@@ -9,7 +9,7 @@ const email = String(process.env.ADMIN_BOOTSTRAP_EMAIL || '').trim().toLowerCase
 const title = String(process.env.ADMIN_BOOTSTRAP_TITLE || 'Faculty Administrator').trim();
 const password = String(process.env.ADMIN_BOOTSTRAP_PASSWORD || '');
 if (fullName.length < 3 || fullName.length > 180 ||
-    !/^[^\\s@]+@unidel\\.edu\\.ng$/.test(email) ||
+    !/^[^\s@]+@unidel\.edu\.ng$/.test(email) ||
     title.length < 2 || title.length > 120 ||
     password.length < 12 || password.length > 128) {
   console.error('Set ADMIN_BOOTSTRAP_NAME, ADMIN_BOOTSTRAP_EMAIL (UNIDEL address), ADMIN_BOOTSTRAP_TITLE and ADMIN_BOOTSTRAP_PASSWORD (12–128 characters) in the secured deployment environment.');
