@@ -35,6 +35,56 @@ if (diagnosticEmail) {
   process.exit();
 }
 
+// Guarded, one-time recovery for the first faculty Super Administrator.
+// Enable only through private Render environment variables, then remove them after success.
+if (process.env.ADMIN_RECOVERY_AUTO === 'true') {
+  const email = String(process.env.ADMIN_RECOVERY_EMAIL || '').trim().toLowerCase();
+  const password = String(process.env.ADMIN_RECOVERY_PASSWORD || '');
+  const confirmation = process.env.ADMIN_RECOVERY_CONFIRM || '';
+  const client = await pool.connect();
+  try {
+    if (confirmation !== 'RESET_MY_SUPER_ADMIN_PASSWORD_ONCE' ||
+        !/^[^\\s@]+@unidel\\.edu\\.ng$/.test(email) ||
+        password.length < 12 || password.length > 128) {
+      throw new Error('Recovery details are incomplete or invalid. Check the secured ADMIN_RECOVERY_* environment variables.');
+    }
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(73192, 1)');
+    const prior = await client.query(
+      "SELECT id FROM audit_logs WHERE action='admin.super_admin_password_recovered' LIMIT 1"
+    );
+    if (prior.rowCount) throw new Error('One-time Super Administrator recovery has already been used; no changes made.');
+    const account = await client.query(
+      `SELECT u.id FROM users u
+       JOIN faculty_admin_profiles fp ON fp.user_id=u.id
+       JOIN admin_roles ar ON ar.user_id=u.id AND ar.role='super_admin'
+       WHERE LOWER(u.email)=$1 AND u.account_type='faculty_admin' AND u.account_status='active'
+       FOR UPDATE OF u`,
+      [email]
+    );
+    if (!account.rowCount) throw new Error('No active faculty Super Administrator matches the recovery email.');
+    const userId = account.rows[0].id;
+    const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
+    await client.query('UPDATE users SET password_hash=$1, updated_at=NOW() WHERE id=$2', [passwordHash, userId]);
+    await client.query("DELETE FROM user_sessions WHERE sess->>'userId'=$1", [userId]);
+    await client.query(
+      `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+       VALUES ($1, 'admin.super_admin_password_recovered', 'user', $1, $2::jsonb)`,
+      [userId, JSON.stringify({ method: 'guarded_one_time_render_recovery' })]
+    );
+    await client.query('COMMIT');
+    console.log('One-time faculty Super Administrator password recovery completed successfully.');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Faculty Super Administrator recovery failed:', error.message);
+    process.exitCode = 1;
+  } finally {
+    client.release();
+    await pool.end();
+  }
+  process.exit();
+}
+
 // Render Free does not provide shell access or one-off jobs. This guarded
 // startup task creates the first faculty Super Administrator only when
 // explicitly enabled and only while the administrator table is empty.
