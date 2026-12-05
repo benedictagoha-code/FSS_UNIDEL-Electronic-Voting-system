@@ -43,7 +43,12 @@ if (process.env.ADMIN_RECOVERY_AUTO === 'true') {
   const confirmation = process.env.ADMIN_RECOVERY_CONFIRM || '';
   const client = await pool.connect();
   try {
-    if (confirmation !== 'RESET_MY_SUPER_ADMIN_PASSWORD_ONCE' ||
+    const recoveryAttempt = confirmation === 'RESET_MY_SUPER_ADMIN_PASSWORD_ONCE' ? 1
+      : confirmation === 'RESET_MY_SUPER_ADMIN_PASSWORD_SECOND_ATTEMPT' ? 2 : 0;
+    const recoveryAuditAction = recoveryAttempt === 1
+      ? 'admin.super_admin_password_recovered'
+      : 'admin.super_admin_password_recovered_second_attempt';
+    if (!recoveryAttempt ||
         !/^[^\s@]+@unidel\.edu\.ng$/.test(email) ||
         password.length < 12 || password.length > 128) {
       throw new Error('Recovery details are incomplete or invalid. Check the secured ADMIN_RECOVERY_* environment variables.');
@@ -51,9 +56,10 @@ if (process.env.ADMIN_RECOVERY_AUTO === 'true') {
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock(73192, 1)');
     const prior = await client.query(
-      "SELECT id FROM audit_logs WHERE action='admin.super_admin_password_recovered' LIMIT 1"
+      'SELECT id FROM audit_logs WHERE action=$1 LIMIT 1',
+      [recoveryAuditAction]
     );
-    if (prior.rowCount) throw new Error('One-time Super Administrator recovery has already been used; no changes made.');
+    if (prior.rowCount) throw new Error('This guarded Super Administrator recovery attempt has already been used; no changes made.');
     const account = await client.query(
       `SELECT u.id FROM users u
        JOIN faculty_admin_profiles fp ON fp.user_id=u.id
@@ -65,6 +71,9 @@ if (process.env.ADMIN_RECOVERY_AUTO === 'true') {
     if (!account.rowCount) throw new Error('No active faculty Super Administrator matches the recovery email.');
     const userId = account.rows[0].id;
     const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
+    if (!(await argon2.verify(passwordHash, password))) {
+      throw new Error('New password hash verification failed; no password change committed.');
+    }
     await client.query('UPDATE users SET password_hash=$1, updated_at=NOW() WHERE id=$2', [passwordHash, userId]);
     // The PostgreSQL session table is created by the web app's session store.
     // During startup recovery it may not exist yet, so check before invalidating sessions.
@@ -77,8 +86,8 @@ if (process.env.ADMIN_RECOVERY_AUTO === 'true') {
     }
     await client.query(
       `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
-       VALUES ($1, 'admin.super_admin_password_recovered', 'user', $1, $2::jsonb)`,
-      [userId, JSON.stringify({ method: 'guarded_one_time_render_recovery' })]
+       VALUES ($1, $2, 'user', $1, $3::jsonb)`,
+      [userId, recoveryAuditAction, JSON.stringify({ method: 'guarded_one_time_render_recovery', attempt: recoveryAttempt })]
     );
     await client.query('COMMIT');
     console.log('One-time faculty Super Administrator password recovery completed successfully.');
