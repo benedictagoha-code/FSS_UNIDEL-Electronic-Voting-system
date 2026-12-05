@@ -146,23 +146,24 @@ When `DATABASE_URL` is not set, Node's test runner skips the database integratio
 - Muting is stored as a time-limited flag; discussion/comment endpoints must enforce it when those features are introduced. Muting does not block sign-in or voting.
 - Suspension and deactivation prevent sign-in. Existing election records are retained.
 
-### First faculty Super Administrator setup
+### First faculty Super Administrator setup on Render Free
 
-The bootstrap creates a separate faculty administrator identity; it does not require or create a student account. Run it once from a trusted environment with direct access to the production database. Set these environment variables securely for the one-time command:
+Render Free does not provide shell access or one-off jobs, so the first faculty Super Administrator is initialised by a guarded startup task. This task runs after database migrations and before the web server starts. It creates an account only when explicitly enabled and only when no administrator role exists.
 
+In the Render service dashboard, open **Environment** and temporarily add these variables:
+
+- `ADMIN_BOOTSTRAP_AUTO=true`
 - `ADMIN_BOOTSTRAP_NAME`: full name of the designated first administrator.
-- `ADMIN_BOOTSTRAP_EMAIL`: their University of Delta institutional email (`@unidel.edu.ng`).
+- `ADMIN_BOOTSTRAP_EMAIL`: University of Delta institutional email (`@unidel.edu.ng`).
 - `ADMIN_BOOTSTRAP_TITLE`: institutional title or office.
 - `ADMIN_BOOTSTRAP_PASSWORD`: a strong initial password of 12–128 characters.
-- `ADMIN_BOOTSTRAP_CONFIRM=I_HAVE_SECURED_DATABASE_ACCESS`: explicit one-time confirmation.
+- `ADMIN_BOOTSTRAP_CONFIRM=I_HAVE_SECURED_DATABASE_ACCESS`
 
-Then run:
+Save the changes and trigger a deploy/restart so the startup task can run. The deployment will stop rather than start the web server if the first-account setup is requested but the details are invalid. On successful creation, the service logs a confirmation that does not expose the password.
 
-```bash
-npm run admin:bootstrap
-```
+**Immediately after the successful deploy**, remove all six temporary `ADMIN_BOOTSTRAP_*` variables from Render and save the Environment settings. The bootstrap is also guarded by the database: if any administrator role already exists, it makes no account changes on later restarts. Never put the password in source code, a command-line argument, a public issue, or this README. Deliver the initial password to the administrator through a separate secure channel.
 
-Type `YES` at the interactive confirmation prompt. Remove all temporary bootstrap variables immediately afterwards. Never put the password in source code, a command-line argument, a public issue, or this README. Deliver the initial password to the administrator through a separate secure channel. The command refuses to run if an administrator role already exists. Do not run it from a public browser or against a database that is not the intended production database.
+The first account is a faculty administrator identity; it does not require or create a student account. Sign in through the **Faculty administrator** tab using the institutional email and initial password.
 
 
 ## Student portal interface
