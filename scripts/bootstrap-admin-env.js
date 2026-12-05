@@ -44,7 +44,7 @@ if (process.env.ADMIN_RECOVERY_AUTO === 'true') {
   const client = await pool.connect();
   try {
     if (confirmation !== 'RESET_MY_SUPER_ADMIN_PASSWORD_ONCE' ||
-        !/^[^\\s@]+@unidel\\.edu\\.ng$/.test(email) ||
+        !/^[^\s@]+@unidel\.edu\.ng$/.test(email) ||
         password.length < 12 || password.length > 128) {
       throw new Error('Recovery details are incomplete or invalid. Check the secured ADMIN_RECOVERY_* environment variables.');
     }
