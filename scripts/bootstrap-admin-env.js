@@ -2,6 +2,39 @@ import 'dotenv/config';
 import argon2 from 'argon2';
 import { pool } from '../src/db.js';
 
+// Optional one-time account verification for the live Render database.
+// It reports only record-presence flags and never exposes credentials or hashes.
+const diagnosticEmail = String(process.env.ADMIN_DIAGNOSTIC_EMAIL || '').trim().toLowerCase();
+if (diagnosticEmail) {
+  try {
+    if (!/^[^\\s@]+@unidel\\.edu\\.ng$/.test(diagnosticEmail)) {
+      throw new Error('ADMIN_DIAGNOSTIC_EMAIL must be a UNIDEL institutional email.');
+    }
+    const result = await pool.query(
+      'SELECT u.account_type, u.account_status, u.password_hash, ' +
+      '(p.user_id IS NOT NULL) AS profile_exists, ar.role AS admin_role ' +
+      'FROM users u LEFT JOIN faculty_admin_profiles p ON p.user_id = u.id ' +
+      'LEFT JOIN admin_roles ar ON ar.user_id = u.id WHERE LOWER(u.email) = $1',
+      [diagnosticEmail]
+    );
+    const account = result.rows[0];
+    console.log('Faculty administrator account diagnostic:', JSON.stringify({
+      accountFound: Boolean(account),
+      accountType: account?.account_type || null,
+      accountActive: account?.account_status === 'active',
+      profileFound: account?.profile_exists === true,
+      administratorRole: account?.admin_role || null,
+      passwordHashPresent: Boolean(account?.password_hash)
+    }));
+  } catch (error) {
+    console.error('Faculty administrator account diagnostic failed:', error.message);
+    process.exitCode = 1;
+  } finally {
+    await pool.end();
+  }
+  process.exit();
+}
+
 // Render Free does not provide shell access or one-off jobs. This guarded
 // startup task creates the first faculty Super Administrator only when
 // explicitly enabled and only while the administrator table is empty.
