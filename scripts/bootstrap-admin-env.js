@@ -66,7 +66,15 @@ if (process.env.ADMIN_RECOVERY_AUTO === 'true') {
     const userId = account.rows[0].id;
     const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
     await client.query('UPDATE users SET password_hash=$1, updated_at=NOW() WHERE id=$2', [passwordHash, userId]);
-    await client.query("DELETE FROM user_sessions WHERE sess->>'userId'=$1", [userId]);
+    // The PostgreSQL session table is created by the web app's session store.
+    // During startup recovery it may not exist yet, so check before invalidating sessions.
+    const sessionTable = await client.query("SELECT to_regclass('public.user_sessions') AS table_name");
+    if (sessionTable.rows[0].table_name) {
+      await client.query("DELETE FROM public.user_sessions WHERE sess->>'userId'=$1", [userId]);
+      console.log('Existing Super Administrator sessions invalidated.');
+    } else {
+      console.log('No session table exists yet; session invalidation skipped.');
+    }
     await client.query(
       `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
        VALUES ($1, 'admin.super_admin_password_recovered', 'user', $1, $2::jsonb)`,
