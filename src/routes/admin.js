@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import argon2 from 'argon2';
+import crypto from 'node:crypto';
 import { z } from 'zod';
 import { pool } from '../db.js';
 import { requireAdmin } from '../middleware/requireAdmin.js';
@@ -79,6 +80,48 @@ router.post('/administrators/faculty', requireAdmin(['super_admin']), async (req
     if (error.code === '23505') return res.status(409).json({ error: 'That institutional email is already registered.' });
     next(error);
   } finally { client.release(); }
+});
+
+router.post('/administrators/:userId/password-reset', requireAdmin(['super_admin']), async (req, res, next) => {
+  if (req.params.userId === req.session.userId) {
+    return res.status(400).json({ error: 'Use your own account password-change process to change your password.' });
+  }
+  const temporaryPassword = crypto.randomBytes(24).toString('base64url');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const target = await client.query(
+      `SELECT u.id
+       FROM users u
+       JOIN admin_roles ar ON ar.user_id = u.id
+       WHERE u.id = $1 AND u.account_status = 'active'
+       FOR UPDATE OF u`,
+      [req.params.userId]
+    );
+    if (!target.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Active administrator account not found.' });
+    }
+    const passwordHash = await argon2.hash(temporaryPassword, { type: argon2.argon2id });
+    await client.query('UPDATE users SET password_hash = $1 WHERE id = $2', [passwordHash, req.params.userId]);
+    // Invalidate all existing sessions for the account whose password is being reset.
+    await client.query("DELETE FROM user_sessions WHERE sess->>'userId' = $1", [req.params.userId]);
+    await client.query(
+      `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+       VALUES ($1, 'admin.password_reset', 'user', $2, $3::jsonb)`,
+      [req.session.userId, req.params.userId, JSON.stringify({ method: 'super_admin_temporary_password' })]
+    );
+    await client.query('COMMIT');
+    return res.json({
+      message: 'Temporary password generated. It is displayed only in this response; share it securely and ask the administrator to change it after signing in.',
+      temporaryPassword
+    });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    return next(error);
+  } finally {
+    client.release();
+  }
 });
 
 router.post('/administrators/:userId/roles', requireAdmin(['super_admin']), async (req, res, next) => {
